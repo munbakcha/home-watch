@@ -90,8 +90,10 @@ def collect(cfg):
         for i, d in enumerate(dongs, 1):
             dong_rows = []
             try:
-                dong_rows += fin.articles(d["code"], "B2", rent_filter)
-                if rent_cfg.get("include_villa"):
+                # config rent.enabled=false 면 월세(빌라 포함) 수집을 통째로 건너뛰고 매매만 모은다
+                if rent_cfg.get("enabled", True):
+                    dong_rows += fin.articles(d["code"], "B2", rent_filter)
+                if rent_cfg.get("enabled", True) and rent_cfg.get("include_villa"):
                     villa_filter = {k: v for k, v in rent_filter.items()
                                     if k != "householdNumber"}   # 빌라엔 세대수 개념이 없다
                     villa_filter["space"] = {"min": rent_cfg.get("villa_min_exclusive_m2",

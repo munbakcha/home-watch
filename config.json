@@ -15,6 +15,7 @@
     ]
   },
   "rent": {
+    "enabled": false,
     "min_households": 300,
     "min_exclusive_m2": 59.0,
     "min_warranty_won": 100000000,

@@ -530,7 +530,10 @@ const SCORE_HELP = {
 const PY = 3.3058, RATE = 0.055;
 const NEW_DAYS = 3;   // 이 안에 올라온 매물은 신규로 본다
 let WEIGHTS = loadWeights();
-let trade = "B2", sortKey = "score_total", sortAsc = false, openRow = null;
+// 월세 수집을 끈 데이터(config rent.enabled=false)면 월세 탭을 숨기고 매매가 기본
+const HAS_RENT = DATA.some(a => a.trade_type === "B2");
+const DEFAULT_TRADE = HAS_RENT ? "B2" : "A1";
+let trade = DEFAULT_TRADE, sortKey = "score_total", sortAsc = false, openRow = null;
 let byComplex = true, expandedKey = null;
 let selectedSigu = new Set();
 
@@ -746,7 +749,7 @@ const CHECK_IDS = ["fNoLease","fLowOk","fNoGap","fNoRisk"];
 const URL_DEFAULTS = {fFar: "350", fVol: "1"};   // HTML 기본값과 같으면 URL에 싣지 않는다
 function urlState(){
   const p = new URLSearchParams();
-  if (trade !== "B2") p.set("t", trade);
+  if (trade !== DEFAULT_TRADE) p.set("t", trade);
   FILTER_IDS.concat(SELECT_IDS).forEach(id => {
     const v = document.getElementById(id).value;
     if (v !== (URL_DEFAULTS[id] ?? "")) p.set(id, v);
@@ -772,7 +775,7 @@ function applyUrlState(){
   const p = new URLSearchParams(location.search);
   if (![...p.keys()].length) return;
   const t = p.get("t");
-  if (t === "A1" || t === "B2") trade = t;
+  if (t === "A1" || (t === "B2" && HAS_RENT)) trade = t;
   FILTER_IDS.concat(SELECT_IDS).forEach(id => { if (p.has(id)) document.getElementById(id).value = p.get(id); });
   CHECK_IDS.forEach(id => { if (p.has(id)) document.getElementById(id).checked = p.get(id) === "1"; });
   if (p.has("sigu")){
@@ -1265,6 +1268,7 @@ function toggleDetail(tr, a){
   });
   document.getElementById("cntB2").textContent = "("+DATA.filter(a=>a.trade_type==="B2").length+")";
   document.getElementById("cntA1").textContent = "("+DATA.filter(a=>a.trade_type==="A1").length+")";
+  if (!HAS_RENT) document.querySelector('.tab[data-trade="B2"]').style.display = "none";
   document.querySelectorAll(".filters input, .filters select").forEach(el => el.addEventListener("input", render));
   document.querySelectorAll("thead th").forEach(th => th.addEventListener("click", () => {
     const k = th.dataset.k;
