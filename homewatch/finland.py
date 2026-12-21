@@ -3,6 +3,7 @@
 curl/requests 는 front-api 가 TOO_MANY_REQUESTS/403 을 반환하고, 헤드리스도
 navigator.webdriver 감지 시 404 로 튕긴다. 동작 조건(2026-08 검증):
   - channel="chrome" + --disable-blink-features=AutomationControlled
+    (Chrome 이 없으면 Playwright 내장 Chromium channel="chromium" 으로 대신 — _launch)
   - fin.land 페이지 1회 로드 후 같은 컨텍스트에서 same-origin fetch
 
 엔드포인트 (모두 POST, size 상한 30, lastInfo+seed 페이지네이션):
@@ -31,6 +32,9 @@ REALPRICE_URL = "/front-api/v1/complex/v2/pyeong/realPrice"  # GET ?complexNumbe
 # 기간 조회 — startDate/endDate 필수 (endDate 만 주면 400)
 REALPRICE_RANGE_URL = "/front-api/v1/complex/pyeong/realPrice/list"
 HOME_URL = "https://fin.land.naver.com/home"
+# 브라우저 미설치·시스템 라이브러리 부족 — 재시도해도 안 풀리는 기동 오류
+PERMANENT_LAUNCH_ERRORS = ("is not found at", "Executable doesn't exist",
+                           "missing dependencies", "error while loading shared libraries")
 PAGE_SIZE = 30
 UA = ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
       "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1")
@@ -162,6 +166,7 @@ class FinLandClient:
         self.max_pages = max_pages
         self.headless = headless
         self._pw = self._browser = self._page = None
+        self._fallback_noted = False
         self._last = 0.0
 
     def __enter__(self):
@@ -197,9 +202,7 @@ class FinLandClient:
                       file=sys.stderr, flush=True)
                 time.sleep(wait)
             try:
-                self._browser = self._pw.chromium.launch(
-                    channel="chrome", headless=self.headless, timeout=180000,
-                    args=["--disable-blink-features=AutomationControlled"])
+                self._browser = self._launch()
                 ctx = self._browser.new_context(
                     user_agent=UA, viewport={"width": 390, "height": 844},
                     is_mobile=True, locale="ko-KR")
@@ -217,7 +220,25 @@ class FinLandClient:
                     except Exception:
                         pass
                     self._browser = None
-        raise RuntimeError(f"Chrome 기동 3회 실패: {last}")
+                if any(k in str(e) for k in PERMANENT_LAUNCH_ERRORS):
+                    break   # 설치·라이브러리 문제는 기다려도 안 풀린다 — 20분 재시도 없이 바로 알린다
+        raise RuntimeError(f"Chrome 기동 실패: {last}")
+
+    def _launch(self):
+        """Google Chrome 이 있으면 Chrome, 없으면(관리자 권한이 없어 Chrome 을 못 까는
+        피클 VM 등) Playwright 내장 Chromium 을 새 헤드리스 모드(channel="chromium")로 쓴다."""
+        args = ["--disable-blink-features=AutomationControlled"]
+        try:
+            return self._pw.chromium.launch(channel="chrome", headless=self.headless,
+                                            timeout=180000, args=args)
+        except Exception as e:
+            if "is not found at" not in str(e):
+                raise
+        if not self._fallback_noted:
+            print("   ! Google Chrome 없음 — Playwright 내장 Chromium 으로 대신", file=sys.stderr, flush=True)
+            self._fallback_noted = True
+        return self._pw.chromium.launch(channel="chromium", headless=self.headless,
+                                        timeout=180000, args=args)
 
     def _throttle(self):
         wait = self.interval + random.uniform(0, 0.3) - (time.time() - self._last)

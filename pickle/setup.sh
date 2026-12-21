@@ -11,15 +11,22 @@ HOST_ALIAS=github-home-watch          # 22번이 막힌 VM 이라 ssh.github.com
 SLOTS_KST="09:00 12:00 15:00 17:30 21:00"
 
 if [ "${1:-}" != "--finish" ]; then
+    echo "== 0) VM 정보: $( . /etc/os-release 2>/dev/null && echo "$PRETTY_NAME" ) $(uname -m), uid $(id -u)"
     echo "== 1) 파이썬 가상환경 + 패키지"
     python3 -m venv .venv || { echo "   python3-venv 가 없으면: sudo apt-get install -y python3-venv"; exit 1; }
     .venv/bin/pip install -q --disable-pip-version-check -r requirements.txt
 
-    echo "== 2) Google Chrome (Playwright channel=chrome, 관리자 권한 필요)"
+    echo "== 2) 브라우저"
     if command -v google-chrome >/dev/null 2>&1 || [ -x /opt/google/chrome/chrome ]; then
-        echo "   이미 설치됨"
+        echo "   Google Chrome 있음"
+    elif { [ "$(id -u)" = 0 ] || sudo -n true 2>/dev/null; } \
+            && .venv/bin/python -m playwright install --with-deps chrome; then
+        echo "   Google Chrome 설치함"
     else
-        .venv/bin/python -m playwright install --with-deps chrome
+        # 관리자(root) 권한이 없는 VM — Chrome(.deb) 대신 Playwright 내장 Chromium 을 사용자 폴더에 받는다.
+        # 수집기(finland._launch)가 Chrome 이 없으면 자동으로 이것을 쓴다.
+        echo "   관리자 권한 없음 → Playwright 내장 Chromium 으로 대신 (사용자 폴더에 설치)"
+        .venv/bin/python -m playwright install chromium
     fi
 
     echo "== 3) 네이버 fin.land 접속 시험"
