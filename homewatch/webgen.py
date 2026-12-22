@@ -4,7 +4,8 @@
 클라이언트에서 즉시 재계산·재정렬한다(localStorage 유지). 항목별 점수(0~10)는
 매물마다 임베드돼 있으므로 재수집 없이 가중치만 바꿔볼 수 있다.
 필터·탭·정렬·가중치 상태는 URL 쿼리스트링에도 동기화되어("링크 복사" 버튼)
-링크를 받은 사람도 같은 화면을 본다. 기본 탭은 월세(B2).
+링크를 받은 사람도 같은 화면을 본다. 월세 데이터가 있으면 기본 탭은 월세(B2), 없으면 매매.
+'지도로 보기'는 같은 필터 결과를 단지별 점으로 OpenStreetMap 위에 찍는다(Leaflet 은 지도를 처음 열 때만 불러옴).
 """
 
 import json
@@ -317,6 +318,54 @@ tr.detail td { background:var(--color-paper-2); padding:var(--space-md) var(--sp
 .vars .v a { color:var(--color-accent); }
 .empty { text-align:center; padding:var(--space-2xl) 0; color:var(--color-muted); }
 
+/* ── 지도 보기 ─────────────────────────────────── */
+.mapbox { display:none; position:relative; z-index:0; height:min(72vh, 46rem); min-height:22rem;
+  margin-top:var(--space-2xs); border:1px solid var(--color-rule-2); background:var(--color-paper-2); }
+html.mapmode .mapbox { display:block; }
+html.mapmode table, html.mapmode #empty, html.mapmode .msort { display:none !important; }
+.mapnote { display:none; align-items:center; flex-wrap:wrap; gap:var(--space-3xs) var(--space-sm);
+  margin:var(--space-3xs) 0 0; font-size:var(--text-xs); color:var(--color-muted); }
+html.mapmode .mapnote { display:flex; }
+.mapnote .lg { display:inline-flex; align-items:center; gap:var(--space-3xs); white-space:nowrap; }
+.mapnote .lg i { display:inline-block; width:.7rem; height:.7rem; border-radius:50%;
+  border:1px solid var(--color-paper); }
+/* 배지와 같은 규칙: 벽돌색 한 색의 농도. 낮은 등급일수록 흐려져 지도 뒤로 물러난다 */
+/* 모든 점에 잉크색 테두리 — 흐린 등급도 복잡한 지도 위에서 '있다'는 건 보이게 */
+.mk { stroke:var(--color-ink); stroke-opacity:.55; cursor:pointer; }
+.mapnote .lg i { border-color:color-mix(in oklch, var(--color-ink) 55%, transparent); }
+.lg i.S, .mk.S { background:var(--color-accent); fill:var(--color-accent); fill-opacity:.95; }
+.lg i.A, .mk.A { fill:var(--color-accent); fill-opacity:.55;
+  background:color-mix(in oklch, var(--color-accent) 55%, transparent); }
+.lg i.B, .mk.B { fill:var(--color-neutral); fill-opacity:.8;
+  background:color-mix(in oklch, var(--color-neutral) 80%, transparent); }
+.lg i.C, .mk.C, .lg i.D, .mk.D { fill:var(--color-neutral); fill-opacity:.35;
+  background:color-mix(in oklch, var(--color-neutral) 35%, transparent); }
+.mk:hover { fill-opacity:1; stroke-opacity:1; }
+.mapbox.leaflet-container { font-family:var(--font-body); background:var(--color-paper-2); }
+.mapbox .leaflet-popup-content-wrapper, .mapbox .leaflet-popup-tip {
+  background:var(--color-paper); color:var(--color-ink); border-radius:var(--radius-sm);
+  box-shadow:0 6px 18px var(--color-shadow); }
+.mapbox .leaflet-popup-content { margin:var(--space-xs) var(--space-sm); line-height:1.5; }
+.mapbox .leaflet-control-attribution { font-size:10px; }
+.mpop { font-size:var(--text-sm); }
+.mpop .cname { font-size:var(--text-md); }
+.mpop .sub { margin-top:var(--space-4xs); }
+.mpop .pr { margin-top:var(--space-3xs); font-family:var(--font-num); font-weight:600; }
+.mpop ul { list-style:none; margin:var(--space-2xs) 0 0; padding:var(--space-2xs) 0 0;
+  border-top:1px solid var(--color-rule); max-height:12rem; overflow-y:auto; overflow-x:hidden; }
+.mpop li { display:flex; justify-content:space-between; gap:var(--space-sm); padding:2px 0;
+  font-size:var(--text-xs); color:var(--color-muted); white-space:nowrap; }
+.mpop li span { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.mpop li a { font-family:var(--font-num); font-weight:600; font-size:var(--text-sm);
+  color:var(--color-accent); text-decoration:none; }
+.mpop li a:hover { text-decoration:underline; }
+.mpop .wreset { margin-top:var(--space-2xs); }
+@media (prefers-color-scheme: dark) {
+  /* 밝은 지도 타일을 어두운 화면에 맞춰 반전 — 점·팝업은 그대로 */
+  .mapbox .leaflet-tile-pane { filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9); }
+}
+@media (max-width:900px){ .mapbox { height:64vh; } }
+
 /* ── Ft4 콜로폰 ────────────────────────────────── */
 .colophon { margin-top:var(--space-2xl); padding-top:var(--space-md);
   border-top:1px solid var(--color-rule-2); font-size:var(--text-xs); line-height:1.75;
@@ -391,6 +440,7 @@ tr.detail td { background:var(--color-paper-2); padding:var(--space-md) var(--sp
     <button class="tab" data-trade="A1" onclick="setTrade('A1')">매매 <span id="cntA1"></span></button>
     <button class="wbtn" id="favBtn" onclick="toggleFavView()">☆ 관심 <span id="favCnt"></span></button>
     <button class="wbtn" id="grpBtn" onclick="toggleGroup()">단지별 묶기</button>
+    <button class="wbtn" id="mapBtn" onclick="toggleMap()">지도로 보기</button>
     <button class="wbtn" onclick="document.getElementById('wpanel').classList.toggle('open')">가중치 <span id="wsum"></span></button>
     <button class="wbtn" id="shareBtn" onclick="copyShareUrl(event)">링크 복사</button>
   </div>
@@ -460,6 +510,8 @@ tr.detail td { background:var(--color-paper-2); padding:var(--space-md) var(--sp
   <div class="count" id="count"></div>
   <div class="count" id="defnote" style="margin-top:-6px">기본 필터 적용 중: 용적률 ≤350% · 21년 월거래 ≥1건(2020년 이후 준공 신축은 면제)
     <button class="wreset" onclick="clearDefaults()">기본 필터 해제</button></div>
+  <div class="mapnote" id="mapnote"></div>
+  <div class="mapbox" id="mapbox" role="region" aria-label="매물 지도"></div>
   <table>
     <thead><tr>
       <th data-k="score_total">평점 <span class="arrow"></span></th>
@@ -535,6 +587,7 @@ const HAS_RENT = DATA.some(a => a.trade_type === "B2");
 const DEFAULT_TRADE = HAS_RENT ? "B2" : "A1";
 let trade = DEFAULT_TRADE, sortKey = "score_total", sortAsc = false, openRow = null;
 let byComplex = true, expandedKey = null;
+let mapMode = false;
 let selectedSigu = new Set();
 
 DATA.forEach(a => {
@@ -759,6 +812,7 @@ function urlState(){
     p.set("sigu", [...selectedSigu].join(","));
   if (sortKey !== "score_total" || sortAsc){ p.set("sort", sortKey); if (sortAsc) p.set("asc", "1"); }
   if (!byComplex) p.set("grp", "0");
+  if (mapMode) p.set("v", "map");
   if (Object.keys(SCORE_LABELS).some(k => WEIGHTS[k] !== DEFAULT_WEIGHTS[k]))
     p.set("w", Object.keys(SCORE_LABELS).map(k => WEIGHTS[k]).join("-"));
   return p;
@@ -793,6 +847,7 @@ function applyUrlState(){
     if (i >= 0) document.getElementById("mSort").value = i;
   }
   if (p.get("grp") === "0"){ byComplex = false; document.getElementById("grpBtn").textContent = "매물별 보기"; }
+  if (p.get("v") === "map") mapMode = true;
   if (p.has("w")){
     const ks = Object.keys(SCORE_LABELS), vs = p.get("w").split("-").map(parseFloat);
     if (vs.length === ks.length && vs.every(v => isFinite(v) && v >= 0))
@@ -1038,6 +1093,103 @@ function groupRow(g){
   return tr;
 }
 
+// ── 지도 보기: 같은 필터 결과를 단지마다 점 하나로. 색 = 대표 매물 등급, 크기 = 매물 수
+const LEAFLET = "https://unpkg.com/leaflet@1.9.4/dist/leaflet";
+let lmap = null, mlayer = null, mapFitKey = null, mapBounds = null, leafletLoading = null;
+function loadLeaflet(){
+  if (window.L) return Promise.resolve();
+  if (leafletLoading) return leafletLoading;
+  leafletLoading = new Promise((ok, fail) => {
+    const css = document.createElement("link");
+    css.rel = "stylesheet"; css.href = LEAFLET + ".css";
+    css.integrity = "__LEAFLET_CSS_SRI__"; css.crossOrigin = "";
+    document.head.appendChild(css);
+    const s = document.createElement("script");
+    s.src = LEAFLET + ".js"; s.integrity = "__LEAFLET_JS_SRI__"; s.crossOrigin = "";
+    s.onload = ok;
+    s.onerror = () => { leafletLoading = null; s.remove(); fail(); };
+    document.head.appendChild(s);
+  });
+  return leafletLoading;
+}
+function applyMapUi(){
+  document.documentElement.classList.toggle("mapmode", mapMode);
+  const b = document.getElementById("mapBtn");
+  b.textContent = mapMode ? "목록으로 보기" : "지도로 보기";
+  b.classList.toggle("on", mapMode);
+}
+function toggleMap(){ mapMode = !mapMode; openRow = null; applyMapUi(); render(); }
+function esc(s){ return String(s ?? "").replace(/[&<>"']/g,
+  c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function articleUrl(a){
+  return a.complex_no && /^\d+$/.test(a.complex_no)
+    ? "https://new.land.naver.com/complexes/"+a.complex_no+"?articleNo="+a.article_no
+    : "https://fin.land.naver.com/articles/"+a.article_no; }
+function popupHtml(g){
+  const a = g.head;
+  const price = g.minPrice === g.maxPrice ? priceText(a) : won(g.minPrice) + " ~ " + won(g.maxPrice);
+  const meta = [a.sigu+" "+a.dong, a.households ? a.households+"세대" : null,
+    a.use_date ? a.use_date.slice(0,4)+"년" : null,
+    a.station_name ? a.station_name+" "+a.station_walk_min+"분" : null, a.slope_label].filter(Boolean);
+  const items = g.items.slice(0, 8).map(x =>
+    '<li><a href="'+articleUrl(x)+'" target="_blank" rel="noopener">'+esc(priceText(x))+'</a><span>'+
+    (x.exclusive_m2||"-")+'㎡'+(x.floor_info ? ' · '+esc(x.floor_info)+'층' : '')+' · '+x.score_total.toFixed(1)+'</span></li>').join("");
+  return '<div class="mpop"><div><span class="badge '+g.grade+'">'+g.grade+'</span> <b class="cname">'+esc(a.complex_name)+'</b></div>' +
+    '<div class="sub">'+esc(meta.join(" · "))+'</div>' +
+    '<div class="pr">'+esc(price)+' <span class="sub">· '+g.count+'건</span></div>' +
+    '<ul>'+items+'</ul>' + (g.count > 8 ? '<div class="sub">외 '+(g.count-8)+'건</div>' : '') +
+    '<button class="wreset" onclick="showInList(\''+g.key+'\')">목록에서 펼쳐 보기</button></div>';
+}
+function showInList(key){
+  if (lmap) lmap.closePopup();
+  mapMode = false; applyMapUi();
+  if (!byComplex){ byComplex = true; document.getElementById("grpBtn").textContent = "단지별 묶기"; }
+  expandedKey = key; openRow = null;
+  render();
+  const el = document.querySelector('tr.grp[data-key="'+key+'"]');
+  if (el) el.scrollIntoView({block: "center"});
+}
+// 애니메이션 중에 들어온 이동은 Leaflet 이 무시한다 — 지역을 연달아 바꿔도 마지막 선택에 맞도록 즉시 이동
+function fitMap(){ if (lmap && mapBounds) lmap.fitBounds(mapBounds, {padding:[24,24], maxZoom:15, animate:false}); }
+let mapSeq = 0;
+function renderMap(rows){
+  const note = document.getElementById("mapnote");
+  // 그리기는 Leaflet 로딩 뒤(비동기)에 일어난다 — 지역 키는 지금 값으로 잡고, 더 새 호출이 있으면 이건 버린다
+  const seq = ++mapSeq;
+  const fitKey = [...selectedSigu].sort().join(",") + "|" + trade + "|" + favView;
+  loadLeaflet().then(() => {
+    if (!mapMode || seq !== mapSeq) return;
+    if (!lmap){
+      lmap = L.map("mapbox", {zoomSnap: 0.5}).setView([37.55, 127.0], 10);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(lmap);
+      mlayer = L.layerGroup().addTo(lmap);
+    }
+    lmap.invalidateSize();
+    mlayer.clearLayers();
+    const groups = groupByComplex(rows).filter(g => g.head.lat != null && g.head.lng != null);
+    // 평점 낮은 단지부터 그려 높은 단지가 위에 오게
+    groups.sort((x, y) => x.score_total - y.score_total).forEach(g => {
+      L.circleMarker([g.head.lat, g.head.lng], {
+        radius: Math.min(12, 4.5 + Math.sqrt(g.count) * 1.4), weight: 1,
+        fill: true, className: "mk " + g.grade})
+        .bindPopup(() => popupHtml(g), {minWidth: 270, maxWidth: 340, autoPanPadding: [16, 16]})
+        .addTo(mlayer);
+    });
+    mapBounds = groups.length ? L.latLngBounds(groups.map(g => [g.head.lat, g.head.lng])) : null;
+    // 지역·탭·관심 보기가 바뀌었을 때만 화면을 다시 맞춘다 — 가격 필터를 만질 때마다 튀지 않게
+    if (mapBounds && fitKey !== mapFitKey){ fitMap(); mapFitKey = fitKey; }
+    note.innerHTML = (groups.length ? '<span>단지 <b>'+groups.length.toLocaleString()+'</b>곳 · 점을 누르면 매물 목록</span>'
+                                    : '<span>조건에 맞는 매물이 없습니다.</span>') +
+      '<span class="lg"><i class="S"></i>S</span><span class="lg"><i class="A"></i>A</span>' +
+      '<span class="lg"><i class="B"></i>B</span><span class="lg"><i class="C"></i>C·D</span>' +
+      '<span>원 크기 = 매물 수</span>' +
+      (groups.length ? '<button class="wreset ghost" onclick="fitMap()">전체 보기</button>' : '');
+  }, () => {
+    note.innerHTML = '<span>지도를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.</span>';
+  });
+}
+
 function render(){
   updateUrl();
   const rows = filtered();
@@ -1046,13 +1198,25 @@ function render(){
   document.querySelectorAll("thead th").forEach(th => {
     th.querySelector(".arrow").textContent = th.dataset.k===sortKey ? (sortAsc?"▲":"▼") : ""; });
   document.getElementById("empty").style.display = rows.length ? "none" : "";
+  if (mapMode) {
+    const nC = new Set(rows.map(a => a.complex_no + ":" + a.trade_type)).size;
+    document.getElementById("count").textContent =
+      nC.toLocaleString() + "개 단지 · " + rows.length.toLocaleString() + "건";
+    renderMap(rows);
+    return;
+  }
   const frag = document.createDocumentFragment();
 
   if (byComplex) {
     const groups = groupByComplex(rows).sort(sortVals);
     document.getElementById("count").textContent =
       groups.length.toLocaleString() + "개 단지 · " + rows.length.toLocaleString() + "건";
-    groups.slice(0, 300).forEach(g => {
+    let shown = groups.slice(0, 300);
+    if (expandedKey && !shown.some(g => g.key === expandedKey)) {
+      const pin = groups.find(g => g.key === expandedKey);
+      if (pin) shown = [pin].concat(shown);
+    }
+    shown.forEach(g => {
       frag.appendChild(groupRow(g));
       if (expandedKey === g.key) g.items.forEach(a => frag.appendChild(articleRow(a, true)));
     });
@@ -1282,6 +1446,7 @@ function toggleDetail(tr, a){
   applyUrlState();
   buildWeightPanel();
   applyTradeUi();
+  applyMapUi();
   recompute();
   render();
 })();
@@ -1291,7 +1456,13 @@ function toggleDetail(tr, a){
 """
 
 
-def render(rows, cfg, out_path: Path):
+LEAFLET_SRI = {  # unpkg leaflet@1.9.4 — 파일이 바뀌면 브라우저가 거부한다
+    "css": "sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=",
+    "js": "sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=",
+}
+
+
+def render(rows, cfg, out_path: Path, generated: str | None = None):
     import time
     slim = []
     for a in rows:
@@ -1310,10 +1481,12 @@ def render(rows, cfg, out_path: Path):
             "listed_days", "listed_date", "first_seen", "exposure_date",
             "move_in", "move_in_short", "move_in_days", "is_villa",
             "villa_parking", "villa_elevator", "villa_risk", "safe_lessor_hug", "vol_2021_pyeong", "real_gap_pct", "real_gap_basis", "jeonse_min", "jeonse_max",
-            "pyeong_name", "pyeong_households", "poi")})
+            "pyeong_name", "pyeong_households", "poi", "lat", "lng")})
     html = (TEMPLATE
             .replace("__TITLE__", cfg["web"]["title"])
-            .replace("__GENERATED__", time.strftime("%Y-%m-%d %H:%M"))
+            .replace("__GENERATED__", generated or time.strftime("%Y-%m-%d %H:%M"))
+            .replace("__LEAFLET_CSS_SRI__", LEAFLET_SRI["css"])
+            .replace("__LEAFLET_JS_SRI__", LEAFLET_SRI["js"])
             .replace("__WEIGHTS_JSON__", json.dumps(cfg["score_weights"]))
             .replace("__DATA__", json.dumps(slim, ensure_ascii=False)))
     out_path.parent.mkdir(parents=True, exist_ok=True)
