@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 TEMPLATE = r"""<!DOCTYPE html>
-<html lang="ko">
+<html lang="ko" class="mapmode">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -440,7 +440,7 @@ html.mapmode .mapnote { display:flex; }
     <button class="tab" data-trade="A1" onclick="setTrade('A1')">매매 <span id="cntA1"></span></button>
     <button class="wbtn" id="favBtn" onclick="toggleFavView()">☆ 관심 <span id="favCnt"></span></button>
     <button class="wbtn" id="grpBtn" onclick="toggleGroup()">단지별 묶기</button>
-    <button class="wbtn" id="mapBtn" onclick="toggleMap()">지도로 보기</button>
+    <button class="wbtn on" id="mapBtn" onclick="toggleMap()">목록으로 보기</button>
     <button class="wbtn" onclick="document.getElementById('wpanel').classList.toggle('open')">가중치 <span id="wsum"></span></button>
     <button class="wbtn" id="shareBtn" onclick="copyShareUrl(event)">링크 복사</button>
   </div>
@@ -587,7 +587,7 @@ const HAS_RENT = DATA.some(a => a.trade_type === "B2");
 const DEFAULT_TRADE = HAS_RENT ? "B2" : "A1";
 let trade = DEFAULT_TRADE, sortKey = "score_total", sortAsc = false, openRow = null;
 let byComplex = true, expandedKey = null;
-let mapMode = false;
+let mapMode = true;   // 첫 화면은 지도 — 목록은 주소에 v=list
 let selectedSigu = new Set();
 
 DATA.forEach(a => {
@@ -812,7 +812,7 @@ function urlState(){
     p.set("sigu", [...selectedSigu].join(","));
   if (sortKey !== "score_total" || sortAsc){ p.set("sort", sortKey); if (sortAsc) p.set("asc", "1"); }
   if (!byComplex) p.set("grp", "0");
-  if (mapMode) p.set("v", "map");
+  if (!mapMode) p.set("v", "list");
   if (Object.keys(SCORE_LABELS).some(k => WEIGHTS[k] !== DEFAULT_WEIGHTS[k]))
     p.set("w", Object.keys(SCORE_LABELS).map(k => WEIGHTS[k]).join("-"));
   return p;
@@ -847,7 +847,7 @@ function applyUrlState(){
     if (i >= 0) document.getElementById("mSort").value = i;
   }
   if (p.get("grp") === "0"){ byComplex = false; document.getElementById("grpBtn").textContent = "매물별 보기"; }
-  if (p.get("v") === "map") mapMode = true;
+  if (p.has("v")) mapMode = p.get("v") !== "list";
   if (p.has("w")){
     const ks = Object.keys(SCORE_LABELS), vs = p.get("w").split("-").map(parseFloat);
     if (vs.length === ks.length && vs.every(v => isFinite(v) && v >= 0))
