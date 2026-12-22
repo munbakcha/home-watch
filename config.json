@@ -107,7 +107,7 @@
     "finland_interval_sec": 0.6,
     "meta_cache_days": 7,
     "article_cache_hours": 1.5,
-    "max_article_pages": 20
+    "max_article_pages": 60
   },
   "web": {
     "output_html": "docs/index.html",
