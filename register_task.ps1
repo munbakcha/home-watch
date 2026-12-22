@@ -1,8 +1,11 @@
 # Registers the Windows Task Scheduler job "home-watch" (Windows version of launchd/com.home-watch.plist).
 # Runs auto_update.bat daily at 09:00 / 12:00 / 15:00 / 17:30 / 21:00 without a console window.
+# Also registers "home-watch-catchup": 3 minutes after logon, starts home-watch once if the last collection
+# is more than 3 hours old (slots are skipped while nobody is logged on, e.g. after an unexpected reboot).
 #   Re-register (after editing times):  powershell -ExecutionPolicy Bypass -File register_task.ps1
 #   Run now:                             Start-ScheduledTask -TaskName home-watch
 #   Remove:                              Unregister-ScheduledTask -TaskName home-watch -Confirm:$false
+#   Remove catch-up only:                Unregister-ScheduledTask -TaskName home-watch-catchup -Confirm:$false
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $bat  = Join-Path $root 'auto_update.bat'
@@ -23,8 +26,18 @@ $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 
 Register-ScheduledTask -TaskName 'home-watch' -Action $action -Trigger $triggers -Settings $settings `
-    -Description 'home-watch: collect Naver listings and rebuild docs\index.html (local only, no git push)' `
+    -Description 'home-watch: collect Naver listings and rebuild docs\index.html, then commit and push (GitHub Pages)' `
     -Force | Out-Null
 
-Get-ScheduledTask -TaskName 'home-watch' | Get-ScheduledTaskInfo |
-    Select-Object TaskName, NextRunTime | Format-List
+$catchAction = New-ScheduledTaskAction -Execute (Join-Path $root '.venv\Scripts\pythonw.exe') `
+    -Argument '-m homewatch.catchup --wait 180' -WorkingDirectory $root
+$catchTrigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+$catchSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Minutes 10) `
+    -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+
+Register-ScheduledTask -TaskName 'home-watch-catchup' -Action $catchAction -Trigger $catchTrigger `
+    -Settings $catchSettings -Description 'home-watch: after logon, run home-watch if the last collection is over 3 hours old' `
+    -Force | Out-Null
+
+'home-watch', 'home-watch-catchup' | ForEach-Object { Get-ScheduledTask -TaskName $_ } |
+    Get-ScheduledTaskInfo | Select-Object TaskName, NextRunTime | Format-List
