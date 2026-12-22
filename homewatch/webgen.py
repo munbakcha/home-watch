@@ -1094,23 +1094,50 @@ function groupRow(g){
 }
 
 // ── 지도 보기: 같은 필터 결과를 단지마다 점 하나로. 색 = 대표 매물 등급, 크기 = 매물 수
-const LEAFLET = "https://unpkg.com/leaflet@1.9.4/dist/leaflet";
+// 사이트에 함께 올린 사본을 먼저 쓴다(회사망 등에서 외부 CDN 이 막혀도 뜨게) — 없을 때만 unpkg
+const LEAFLET_SRC = ["vendor/leaflet/leaflet", "https://unpkg.com/leaflet@1.9.4/dist/leaflet"];
 let lmap = null, mlayer = null, mapFitKey = null, mapBounds = null, leafletLoading = null;
+function loadTag(tag, attrs){
+  return new Promise((ok, fail) => {
+    const el = Object.assign(document.createElement(tag), attrs);
+    el.onload = () => ok(el);
+    el.onerror = () => { el.remove(); fail(); };
+    document.head.appendChild(el);
+  });
+}
+function loadLeafletFrom(base){
+  return Promise.all([
+    loadTag("link", {rel: "stylesheet", href: base + ".css", integrity: "__LEAFLET_CSS_SRI__", crossOrigin: ""}),
+    loadTag("script", {src: base + ".js", integrity: "__LEAFLET_JS_SRI__", crossOrigin: ""}),
+  ]).then(() => { if (!window.L) throw new Error("no L"); });
+}
 function loadLeaflet(){
   if (window.L) return Promise.resolve();
-  if (leafletLoading) return leafletLoading;
-  leafletLoading = new Promise((ok, fail) => {
-    const css = document.createElement("link");
-    css.rel = "stylesheet"; css.href = LEAFLET + ".css";
-    css.integrity = "__LEAFLET_CSS_SRI__"; css.crossOrigin = "";
-    document.head.appendChild(css);
-    const s = document.createElement("script");
-    s.src = LEAFLET + ".js"; s.integrity = "__LEAFLET_JS_SRI__"; s.crossOrigin = "";
-    s.onload = ok;
-    s.onerror = () => { leafletLoading = null; s.remove(); fail(); };
-    document.head.appendChild(s);
-  });
+  if (!leafletLoading){
+    leafletLoading = LEAFLET_SRC.reduce((p, base) => p.catch(() => loadLeafletFrom(base)), Promise.reject())
+      .catch(e => { leafletLoading = null; throw e; });
+  }
   return leafletLoading;
+}
+// 배경 지도: 앞 서버가 막히면(한 장도 못 받고 오류만 쌓이면) 다음 서버로 — 모두 키 없이 쓰는 곳
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+const TILE_SRC = [
+  ["https://tile.openstreetmap.org/{z}/{x}/{y}.png", OSM_ATTR],
+  ["https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png", OSM_ATTR + ' · <a href="https://www.openstreetmap.fr/" target="_blank" rel="noopener">OSM France</a>'],
+  ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", "Tiles &copy; Esri"],
+];
+let tileIdx = 0, tileLayer = null;
+function addTiles(){
+  const [url, attribution] = TILE_SRC[tileIdx];
+  let ok = 0, bad = 0;
+  tileLayer = L.tileLayer(url, {maxZoom: 19, attribution})
+    .on("tileload", () => { ok++; })
+    .on("tileerror", () => {
+      if (++bad >= 4 && ok === 0 && tileIdx < TILE_SRC.length - 1){
+        lmap.removeLayer(tileLayer); tileIdx++; addTiles();
+      }
+    })
+    .addTo(lmap);
 }
 function applyMapUi(){
   document.documentElement.classList.toggle("mapmode", mapMode);
@@ -1161,8 +1188,7 @@ function renderMap(rows){
     if (!mapMode || seq !== mapSeq) return;
     if (!lmap){
       lmap = L.map("mapbox", {zoomSnap: 0.5}).setView([37.55, 127.0], 10);
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(lmap);
+      addTiles();
       mlayer = L.layerGroup().addTo(lmap);
     }
     lmap.invalidateSize();
@@ -1186,7 +1212,9 @@ function renderMap(rows){
       '<span>원 크기 = 매물 수</span>' +
       (groups.length ? '<button class="wreset ghost" onclick="fitMap()">전체 보기</button>' : '');
   }, () => {
-    note.innerHTML = '<span>지도를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 새로고침해 주세요.</span>';
+    if (!mapMode || seq !== mapSeq) return;
+    note.innerHTML = '<span>지도 파일을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</span>' +
+      '<button class="wreset ghost" onclick="render()">다시 시도</button>';
   });
 }
 
