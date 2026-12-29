@@ -137,12 +137,15 @@ class NaverMeta:
             self.cache.put(key, out)
         return out
 
-    def resolve_dongs(self, regions_cfg: dict):
+    def resolve_dongs(self, regions_cfg: dict, exclude_sigu=()):
         """config regions → [{sido, sigu, dong, code, lat, lon}] 법정동 목록.
 
         값이 ["*"] 이면 해당 시도의 전체 시군구를 순회한다.
         시군구 이름은 접두 일치(예: '안양시' → 만안구+동안구).
+        exclude_sigu 에 적은 시군구는 "*" 여도 건너뛴다 — 이름 전체가 같을 때만(예: '노원구').
         """
+        exclude = {x.replace(" ", "") for x in exclude_sigu}
+        excluded = set()
         sido_map = {re.sub(r"(특별자치|특별|광역)?(시|도)$", "", (s["name"] or "").replace(" ", "")): s
                     for s in self.region_children(ROOT_CORTAR)}
         dongs = []
@@ -157,11 +160,16 @@ class NaverMeta:
                         sname.startswith(w.replace(" ", "")) or w.replace(" ", "") in sname
                         for w in sigu_wants):
                     continue
+                if sname in exclude:
+                    excluded.add(sname)
+                    continue
                 for dong in self.region_children(sigu["code"]):
                     dongs.append({
                         "sido": sido["name"], "sigu": sigu["name"], "dong": dong["name"],
                         "code": dong["code"], "lat": dong["lat"], "lon": dong["lon"],
                     })
+        if exclude - excluded:      # 오타로 제외가 조용히 안 먹는 일을 막는다
+            print(f"   ! 제외 지역을 찾지 못함: {', '.join(sorted(exclude - excluded))}", flush=True)
         return dongs
 
     # ── 단지 목록 (세대수·연식·매물수·호가) ─────────────────────────

@@ -58,8 +58,9 @@ def collect(cfg):
     meta = naver.NaverMeta(DATA / "cache" / "naver_meta.json",
                            interval_sec=crawler["mland_interval_sec"],
                            ttl_days=crawler["meta_cache_days"])
-    dongs = meta.resolve_dongs(cfg["regions"])
-    print(f"   {len(dongs)}개 동", flush=True)
+    exclude = cfg.get("exclude_sigu", [])
+    dongs = meta.resolve_dongs(cfg["regions"], exclude)
+    print(f"   {len(dongs)}개 동" + (f" (제외: {', '.join(exclude)})" if exclude else ""), flush=True)
 
     # 같은 "59㎡형"도 단지마다 58.92 / 59.98 처럼 표기가 갈린다. 하한을 딱 맞추면
     # 0.1㎡ 차이로 같은 평형이 통째로 빠지므로 관용 오차만큼 넓게 받는다.

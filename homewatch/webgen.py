@@ -932,7 +932,9 @@ function loadPreset(i){
   FILTER_IDS.forEach(id => document.getElementById(id).value = st.vals[id] ?? "");
   SELECT_IDS.forEach(id => document.getElementById(id).value = st.sels[id] ?? "");
   CHECK_IDS.forEach(id => document.getElementById(id).checked = !!st.chks[id]);
-  selectedSigu = new Set(st.sigus || []);
+  // 수집에서 빠진 지역은 버린다 — 남는 지역이 없으면 전체
+  const keep = (st.sigus || []).filter(s => ALL_SIGUS.includes(s));
+  selectedSigu = new Set(keep.length ? keep : ALL_SIGUS);
   document.querySelectorAll(".msItem").forEach(c => c.checked = selectedSigu.has(c.value));
   document.getElementById("msAll").checked = selectedSigu.size === ALL_SIGUS.length;
   msLabel();
