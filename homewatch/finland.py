@@ -17,6 +17,7 @@ navigator.webdriver 감지 시 404 로 튕긴다. 동작 조건(2026-08 검증):
 잘못된 필드명은 조용히 무시되므로(400 아님) 필드명 오타 주의.
 """
 
+import hashlib
 import json
 import random
 import re
@@ -301,8 +302,10 @@ class FinLandClient:
                 "articlePagingRequest": {"size": PAGE_SIZE, "userChannelType": "MOBILE",
                                          "articleSortType": "RANKING_DESC", "lastInfo": []}}
         tag = "" if tuple(real_estate_types) == ("A01", "A04") else ":" + "-".join(real_estate_types)
+        # 조건(가격·면적·세대수)이 바뀌면 캐시도 새로 — 같은 키를 쓰면 조건을 넓혀도 옛 결과가 나온다
+        cond = hashlib.sha1(json.dumps(extra_filter, sort_keys=True).encode()).hexdigest()[:8]
         return self._paged(ARTICLE_URL, body, "articlePagingRequest",
-                           _parse_article, f"art2:{dong_code}:{trade_type}{tag}")
+                           _parse_article, f"art3:{dong_code}:{trade_type}{tag}:{cond}")
 
     # 매물 상세 SSR 페이지에서 "입주가능일" 행을 뽑는다. front-api(article/basicInfo)의
     # movingInInfo 는 페이지에 값이 있어도 null 인 매물이 많아(표본 3/3) 페이지가 정본.

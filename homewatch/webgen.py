@@ -457,8 +457,8 @@ html.mapmode .mapnote { display:flex; }
     <div class="f" id="fRentBox"><label>월세 최대(만원)</label><input type="number" id="fRent" placeholder="150"></div>
     <div class="f" id="fWarMinBox"><label>보증금 최소(억)</label><input type="number" id="fWarMin" step="0.5" placeholder="1"></div>
     <div class="f" id="fWarBox"><label>보증금 최대(억)</label><input type="number" id="fWar" step="0.5" placeholder="4.5"></div>
-    <div class="f" id="fDealMinBox" style="display:none"><label>매매가 최소(억)</label><input type="number" id="fDealMin" step="0.5" placeholder="8"></div>
-    <div class="f" id="fDealBox" style="display:none"><label>매매가 최대(억)</label><input type="number" id="fDeal" step="0.5" placeholder="14"></div>
+    <div class="f" id="fDealMinBox" style="display:none"><label>매매가 최소(억)</label><input type="number" id="fDealMin" step="0.5" placeholder="__DEAL_MIN__"></div>
+    <div class="f" id="fDealBox" style="display:none"><label>매매가 최대(억)</label><input type="number" id="fDeal" step="0.5" placeholder="__DEAL_MAX__"></div>
     <div class="f"><label>전용면적 최소(㎡)</label><input type="number" id="fArea" placeholder="59"></div>
     <div class="f"><label>세대수 최소</label><input type="number" id="fHh" placeholder="300"></div>
     <div class="f"><label>역도보 최대(분)</label><input type="number" id="fWalk" placeholder="∞"></div>
@@ -1514,6 +1514,8 @@ def render(rows, cfg, out_path: Path, generated: str | None = None):
             "pyeong_name", "pyeong_households", "poi", "lat", "lng")})
     html = (TEMPLATE
             .replace("__TITLE__", cfg["web"]["title"])
+            .replace("__DEAL_MIN__", f"{cfg['deal']['min_price_won'] / 1e8:g}")
+            .replace("__DEAL_MAX__", f"{cfg['deal']['max_price_won'] / 1e8:g}")
             .replace("__GENERATED__", generated or time.strftime("%Y-%m-%d %H:%M"))
             .replace("__LEAFLET_CSS_SRI__", LEAFLET_SRI["css"])
             .replace("__LEAFLET_JS_SRI__", LEAFLET_SRI["js"])
